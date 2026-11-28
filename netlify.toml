@@ -1,0 +1,11 @@
+[build]
+  # Plain static HTML site: no framework, no dependencies, no build step.
+  publish = "."
+  command = ""
+
+# The landing page is index_nuevo.html (there is no index.html),
+# so serve it at the site root.
+[[redirects]]
+  from = "/"
+  to = "/index_nuevo.html"
+  status = 200
