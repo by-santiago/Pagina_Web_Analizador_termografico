@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analizador Termográfico — del archivo térmico al reporte en minutos</title>
+<meta name="description" content="Programa para Windows que convierte imágenes térmicas de DJI M3T, M4T y FLIR XT2/T540 en reportes PDF profesionales. También ofrezco el servicio de inspección.">
+<script>document.documentElement.classList.add("js")</script>
+<style>
+:root{--ink:#10202e;--muted:#4a5b6b;--paper:#f2f5f8;--line:#d5dde4;--accent:#1f4fd8;
+--heat:linear-gradient(90deg,#000004,#420a68,#932667,#dd513a,#fca50a,#fcffa4)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;color:var(--ink);font:17px/1.6 "Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.wrap{max-width:960px;margin:0 auto;padding:0 24px}
+
+/* fondo térmico fijo: da color a los paneles translúcidos */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:var(--paper)}
+.bg i{position:absolute;border-radius:50%;filter:blur(90px);will-change:transform}
+.bg i:nth-child(1){width:520px;height:520px;background:#f1420dd4;opacity:.40;top:-120px;right:-100px;transform:translate3d(0,calc(var(--sy,0)*-.10px),0)}
+.bg i:nth-child(2){width:600px;height:600px;background:#c0422f;opacity:.28;top:38vh;left:-240px;transform:translate3d(0,calc(var(--sy,0)*-.18px),0)}
+.bg i:nth-child(3){width:560px;height:560px;background:#932667;opacity:.24;bottom:-220px;right:4vw;transform:translate3d(0,calc(var(--sy,0)*-.06px),0)}
+
+/* barra de progreso con la escala de calor */
+.progress{position:fixed;top:0;left:0;right:0;height:3px;background:var(--heat);transform-origin:left;transform:scaleX(0);z-index:30}
+
+/* encabezado translúcido fijo */
+.top{position:sticky;top:0;z-index:20;background:rgba(242,245,248,.62);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid transparent;transition:border-color .3s,box-shadow .3s}
+.top.scrolled{border-bottom-color:var(--line);box-shadow:0 6px 24px rgba(16,32,46,.07)}
+.bar{display:flex;justify-content:space-between;align-items:center;padding:14px 24px}
+.bar strong{font-size:1.05rem}
+nav a{margin-left:22px;text-decoration:none;font-weight:600;color:var(--ink)}
+nav a:hover{color:var(--accent)}
+
+.hero{padding:72px 0 40px}
+h1{font-size:clamp(2.2rem,6vw,3.8rem);line-height:1.05;letter-spacing:-.03em;margin:0 0 20px;max-width:15ch}
+.heat{background:linear-gradient(90deg,#420a68,#932667,#dd513a,#e8890c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:1.2rem;color:var(--muted);max-width:56ch;margin:0 0 28px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:13px 22px;border-radius:8px;font-weight:700;text-decoration:none;border:2px solid var(--ink);transition:transform .2s,box-shadow .2s,background .3s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(16,32,46,.2)}
+.btn.main{background:var(--ink);color:#fff}
+.hero .btn.main:hover{background:linear-gradient(90deg,#420a68,#932667,#dd513a)}
+.btn.alt{color:var(--ink);background:rgba(255,255,255,.4)}
+.scale{height:18px;background:var(--heat);border-radius:4px;margin-top:52px;transform-origin:left;animation:fill 1.6s .3s cubic-bezier(.2,.7,.2,1) both}
+@keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ticks{display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted);margin-top:6px}
+
+/* secciones de cristal */
+main section{margin:28px 0;padding:44px 40px;border-radius:20px;background:rgba(255,255,255,.58);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border:1px solid rgba(255,255,255,.75);box-shadow:0 10px 40px rgba(16,32,46,.07)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){main section{background:rgba(255,255,255,.93)}}
+h2{font-size:1.8rem;line-height:1.2;letter-spacing:-.02em;margin:0 0 24px}
+section p{margin:0}
+figure{margin:0}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 36px rgba(16,32,46,.14);transition:transform .5s}
+figure:hover img{transform:scale(1.012)}
+figcaption{font-size:.95rem;color:var(--muted);margin-top:12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+ol.steps{margin:0;padding:0;list-style:none;display:grid;gap:22px}
+ol.steps li{display:grid;grid-template-columns:2.4rem 1fr;gap:14px;align-items:start}
+ol.steps b.n{display:grid;place-items:center;width:2.4rem;height:2.4rem;border-radius:50%;background:linear-gradient(135deg,#420a68,#932667,#dd513a);color:#fff;font-size:1.05rem}
+dl{margin:0}
+dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 32px;padding:18px 0;border-bottom:1px solid rgba(16,32,46,.12)}
+dl div:last-child{border-bottom:0}
+dt{font-weight:700}
+dd{margin:0;color:var(--muted)}
+main section.contact{background:rgba(16,32,46,.9);color:#fff;border-color:rgba(255,255,255,.15)}
+.contact a.btn{border-color:#fff;color:#fff}
+.contact a.btn.main{background:#fff;color:var(--ink)}
+.contact p{color:#c9d4de;max-width:56ch}
+.contact .btns{margin-top:20px}
+.contact a:not(.btn){color:#fff;font-weight:600}
+.mail{font-size:1.15rem;margin-top:20px!important}
+footer{padding:24px 0 40px;font-size:.9rem;color:var(--muted)}
+
+/* aparición al desplazarse (solo si hay JavaScript) */
+.js .rv{opacity:0;transform:translateY(26px);filter:blur(6px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1),filter .8s ease}
+.js .rv.pop{transform:translateY(26px) scale(.97)}
+.js .rv.in{opacity:1;transform:none;filter:none}
+
+@media(max-width:640px){
+.pair{grid-template-columns:1fr}
+dl div{grid-template-columns:1fr}
+main section{padding:30px 22px}
+nav .opt{display:none}
+.hero{padding:48px 0 28px}
+}
+@media(prefers-reduced-motion:reduce){
+html{scroll-behavior:auto}
+.scale{animation:none}
+.bg i{transform:none!important}
+.js .rv{opacity:1;transform:none;filter:none;transition:none}
+*{transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="progress" aria-hidden="true"></div>
+
+<header class="top">
+<div class="wrap bar">
+<strong>Analizador Termográfico</strong>
+<nav><a class="opt" href="#como">Cómo funciona</a><a class="opt" href="#ventajas">Ventajas</a><a class="opt" href="#servicio">Servicio</a><a href="#contacto">Contacto</a></nav>
+</div>
+</header>
+
+<div class="wrap">
+<main>
+<div class="hero">
+<h1 class="rv">Del archivo térmico al <span class="heat">reporte</span>, en minutos.</h1>
+<p class="lead rv">Un programa para Windows que convierte las imágenes de tus inspecciones, tomadas con DJI M3T, M4T y FLIR XT2 o T540, en un reporte PDF claro y consistente. Todo se procesa en tu computadora.</p>
+<div class="btns rv">
+<a class="btn main" href="#contacto">Quiero más información</a>
+<a class="btn alt" href="#como">Ver cómo funciona</a>
+</div>
+<div class="scale" aria-hidden="true"></div>
+<div class="ticks" aria-hidden="true"><span>frío</span><span>caliente</span></div>
+</div>
+
+<section class="rv">
+<figure>
+<img src="captura-programa.webp" width="1911" height="982" alt="Pantalla del Analizador Termográfico con la imagen térmica de una torre de transmisión, sus marcas de medición y el panel de ΔT">
+<figcaption>El programa con una imagen térmica de una torre de transmisión: marcas, notas y cálculo de ΔT en una sola pantalla.</figcaption>
+</figure>
+</section>
+
+<section id="como" class="rv">
+<h2>Cómo funciona</h2>
+<ol class="steps">
+<li class="rv"><b class="n">1</b><div><strong>Abre la carpeta de imágenes.</strong> El programa detecta el sensor, lee la imagen térmica y empareja la foto visible de cada captura.</div></li>
+<li class="rv"><b class="n">2</b><div><strong>Marca lo que importa.</strong> Puntos, cuadros y líneas te dan temperatura máxima, mínima y promedio de cada zona.</div></li>
+<li class="rv"><b class="n">3</b><div><strong>Compara con ΔT.</strong> Calcula la diferencia contra la temperatura ambiente o entre dos marcas.</div></li>
+<li class="rv"><b class="n">4</b><div><strong>Exporta el reporte.</strong> Un clic genera el PDF con portada, resumen de anomalías por nivel, parámetros, mediciones y tus notas.</div></li>
+</ol>
+</section>
+
+<section class="rv">
+<h2>El reporte que obtienes</h2>
+<div class="pair">
+<figure class="rv pop">
+<img src="reporte-portada.webp" width="857" height="806" loading="lazy" alt="Portada del reporte en PDF con datos de la inspección, resumen de anomalías por nivel y tabla de anomalías de nivel 2 y 3">
+<figcaption>Portada: datos de la inspección y resumen de anomalías por nivel.</figcaption>
+</figure>
+<figure class="rv pop">
+<img src="reporte-pagina.webp" width="632" height="711" loading="lazy" alt="Página del reporte con la imagen térmica y la foto visible de una torre, tabla de parámetros, mediciones con ΔT y notas">
+<figcaption>Una página por imagen: térmica, foto visible, parámetros, mediciones con ΔT y notas.</figcaption>
+</figure>
+</div>
+</section>
+
+<section id="ventajas" class="rv">
+<h2>Por qué usarlo</h2>
+<dl>
+<div class="rv"><dt>Ahorras horas</dt><dd>El reporte se arma mientras analizas, sin copiar temperaturas ni parámetros a mano.</dd></div>
+<div class="rv"><dt>Menos errores</dt><dd>Emisividad, temperatura reflejada y ambiente, humedad y distancia se leen del propio archivo de la imagen, y puedes ajustarlos si hace falta.</dd></div>
+<div class="rv"><dt>Un formato para varios sensores</dt><dd>Mismo flujo de trabajo y mismo reporte, sin importar la cámara con la que se tomó la imagen.</dd></div>
+<div class="rv"><dt>Tu trabajo no se pierde</dt><dd>Marcas, notas y nivel de anomalía se guardan solos por carpeta y se recuperan al volver a abrirla.</dd></div>
+<div class="rv"><dt>Tus imágenes se quedan contigo</dt><dd>Todo se procesa en tu equipo; no se sube nada a la nube.</dd></div>
+<div class="rv"><dt>PDF ligero</dt><dd>Las fotos se optimizan para que el reporte pese pocos megabytes y sea fácil de enviar.</dd></div>
+</dl>
+</section>
+
+<section id="servicio" class="rv">
+<h2>¿Prefieres que lo haga yo?</h2>
+<p>También ofrezco el servicio: realizo el análisis termográfico y entrego el reporte elaborado con este mismo programa. Cuento con certificación en termografía Nivel II vigente, VT (Nivel II) vigente y experiencia de activos en el sector de las energías renovables.</p>
+</section>
+
+<section class="contact rv" id="contacto">
+<h2>Contacto</h2>
+<p>Escríbeme para pedir el programa, ver una demostración o cotizar una inspección.</p>
+<div class="btns">
+<a class="btn main" href="https://wa.me/525535571699?text=Hola%2C%20me%20interesa%20el%20Analizador%20Termogr%C3%A1fico">WhatsApp</a>
+</div>
+<p class="mail">Correo: <a href="mailto:iqmsantiago@gmail.com?subject=Analizador%20Termogr%C3%A1fico">iqmsantiago@gmail.com</a></p>
+</section>
+</main>
+
+<footer>© <span id="y">2026</span> RICARDO S. by claudio · Analizador Termográfico</footer>
+</div>
+
+<script>
+(function(){
+var d=document,r=d.documentElement,bar=d.querySelector(".progress"),hd=d.querySelector(".top"),
+rm=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches,busy=false;
+function onScroll(){
+ var y=window.scrollY,h=r.scrollHeight-window.innerHeight;
+ if(!rm)r.style.setProperty("--sy",y);
+ bar.style.transform="scaleX("+(h>0?Math.min(y/h,1):0)+")";
+ hd.classList.toggle("scrolled",y>10);
+}
+window.addEventListener("scroll",function(){
+ if(busy)return;busy=true;
+ requestAnimationFrame(function(){onScroll();busy=false;});
+},{passive:true});
+onScroll();
+var els=d.querySelectorAll(".rv");
+if(rm||!("IntersectionObserver" in window)){
+ for(var i=0;i<els.length;i++)els[i].classList.add("in");
+}else{
+ for(var j=0;j<els.length;j++){
+  var e=els[j],sib=[].filter.call(e.parentNode.children,function(c){return c.classList.contains("rv")});
+  e.style.transitionDelay=Math.min(sib.indexOf(e)*90,360)+"ms";
+ }
+ var io=new IntersectionObserver(function(list){
+  list.forEach(function(x){if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target);}});
+ },{threshold:.12,rootMargin:"0px 0px -6% 0px"});
+ for(var k=0;k<els.length;k++)io.observe(els[k]);
+}
+d.getElementById("y").textContent=new Date().getFullYear();
+})();
+</script>
+</body>
+</html>
